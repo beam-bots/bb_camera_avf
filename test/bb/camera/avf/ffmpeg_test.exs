@@ -18,7 +18,7 @@ defmodule BB.Camera.AVF.FFmpegTest do
 
   alias BB.Camera.AVF.Command
   alias BB.Camera.FFmpeg.Capture
-  alias BB.Camera.Frame
+  alias BB.Message.Camera.Frame
 
   @moduletag :ffmpeg
 
@@ -64,7 +64,7 @@ defmodule BB.Camera.AVF.FFmpegTest do
     assert_receive {:frame, frame}, 20_000
 
     assert {:ok, _frame} =
-             Frame.new(format: Command.format(), width: 176, height: 144, data: frame.data)
+             Frame.new(:eye, format: Command.format(), width: 176, height: 144, data: frame.data)
   end
 
   @tag :macos

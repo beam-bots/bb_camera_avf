@@ -12,6 +12,7 @@ defmodule BB.Camera.AVFTest do
   alias BB.Camera.FFmpeg.Test.StubBackend
   alias BB.Camera.{Format, Media}
   alias BB.Error.Invalid.Camera.{UnknownStreamInfo, UnsupportedFormat}
+  alias BB.Message
   alias BB.Message.Camera.{BeginCapture, EndCapture}
 
   @topic [:sensor, :head, :eye]
@@ -78,8 +79,8 @@ defmodule BB.Camera.AVFTest do
       image = raw_frame(640, 480)
       :ok = StubBackend.feed(stub, image)
 
-      assert {:ok, frame_one} = Media.next(first, 5_000)
-      assert {:ok, frame_two} = Media.next(second, 5_000)
+      assert {:ok, %Message{payload: frame_one}} = Media.next(first, 5_000)
+      assert {:ok, %Message{payload: frame_two}} = Media.next(second, 5_000)
       assert frame_one.data == image
       assert frame_two.data == image
 
@@ -178,7 +179,7 @@ defmodule BB.Camera.AVFTest do
       image = raw_frame(640, 480)
       :ok = StubBackend.feed(stub, image)
 
-      assert {:ok, frame} = Media.next(session, 5_000)
+      assert {:ok, %Message{frame_id: :eye, payload: frame}} = Media.next(session, 5_000)
       assert frame.format == @i420
       assert {frame.width, frame.height} == {640, 480}
       assert frame.data == image
@@ -195,7 +196,7 @@ defmodule BB.Camera.AVFTest do
       :ok = StubBackend.feed(stub, head)
       :ok = StubBackend.feed(stub, tail)
 
-      assert {:ok, frame} = Media.next(session, 5_000)
+      assert {:ok, %Message{payload: frame}} = Media.next(session, 5_000)
       assert frame.data == image
 
       Media.close(session)

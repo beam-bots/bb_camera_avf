@@ -115,8 +115,10 @@ defmodule BB.Camera.AVF do
 
   alias BB.Camera.AVF.Command
   alias BB.Camera.FFmpeg.{Capture, FrameRate}
-  alias BB.Camera.{Frame, Hub, StreamInfo}
+  alias BB.Camera.{Hub, StreamInfo}
   alias BB.Error.Hardware.Camera.CaptureFailed
+  alias BB.Message
+  alias BB.Message.Camera.Frame
 
   require Logger
 
@@ -452,6 +454,7 @@ defmodule BB.Camera.AVF do
 
   defp start_capture(state) do
     hub = state.hub
+    camera = camera_name(state)
     stream_info = state.stream_info
 
     opts =
@@ -461,7 +464,7 @@ defmodule BB.Camera.AVF do
         frame_bytes: state.command.frame_bytes,
         notify: self(),
         sequence_start: state.sequence,
-        sink: fn frame -> deliver(hub, stream_info, frame) end
+        sink: fn frame -> deliver(hub, camera, stream_info, frame) end
       ] ++ Keyword.take(state.opts, capture_option_keys())
 
     case Capture.start_link(opts) do
@@ -489,15 +492,19 @@ defmodule BB.Camera.AVF do
     state
   end
 
-  defp deliver(hub, stream_info, frame) do
+  defp deliver(hub, camera, stream_info, frame) do
     Hub.deliver(
       hub,
-      Frame.new!(
-        format: stream_info.format,
-        width: stream_info.width,
-        height: stream_info.height,
-        data: frame.data,
-        sequence: frame.sequence,
+      Message.new!(
+        Frame,
+        camera,
+        [
+          format: stream_info.format,
+          width: stream_info.width,
+          height: stream_info.height,
+          data: frame.data,
+          sequence: frame.sequence
+        ],
         monotonic_time: frame.monotonic_time,
         wall_time: frame.wall_time
       )
