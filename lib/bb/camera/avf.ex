@@ -95,10 +95,10 @@ defmodule BB.Camera.AVF do
     timestamps of its own, so a frame is stamped when the read completing it
     reached the BEAM. See `BB.Camera.FFmpeg.Capture` for what that does and
     does not mean.
-  - **A failed capture is not retried.** The failure is reported and capture
-    ends; reopening the device is the consumer's decision, taken by subscribing
-    again. A driver that quietly reopened hardware on its own would be claiming
-    to capture during a window where it is not.
+  - **A failed capture is reported, not retried here.** `bb_camera`'s hub
+    retries it after a backoff while anyone is still subscribed. A driver that
+    quietly reopened the device itself would claim to be capturing when it
+    isn't, and race the hub's own retry.
   - **Changing an option that reaches ffmpeg restarts it**, because ffmpeg
     configures the camera once, when it opens it. Capture ends and
     begins again around the change, with the events to match; it is not a
