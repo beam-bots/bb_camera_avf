@@ -102,7 +102,9 @@ The first capture from a new terminal shows a prompt. Raise
   `{:no_frames, ms}`.
 - **Unknown camera, or a mode it does not list** — ffmpeg exits non-zero and
   explains on the VM's console; capture fails with `{:exited, status}`.
-- **Capture is not retried.** Reopening is the consumer's decision.
+- **The driver doesn't retry a failed capture; the hub does.** The failure is
+  reported, and `bb_camera`'s hub asks for capture again after a backoff while
+  anyone is still subscribed.
 
 ## Don't
 

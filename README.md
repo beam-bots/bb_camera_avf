@@ -317,7 +317,9 @@ MuonTrap ──> ffmpeg ──pipe──> Capture ──frames──> BB.Camera.
   `BB.Message.Camera.CaptureState`.
 - **No capability enumeration.** ffmpeg prints a camera's modes when asked for
   one it does not have; see the smoke test.
-- **A failed capture is not retried.** Reopening is the consumer's decision.
+- **The driver doesn't retry a failed capture; the hub does.** The failure is
+  reported, and `bb_camera`'s hub asks for capture again after a backoff while
+  anyone is still subscribed.
 - **Changing an option that reaches ffmpeg restarts it**, with `EndCapture`
   and `BeginCapture` around the change.
 - **ffmpeg's diagnostics go to the VM's console**, not into the error.
