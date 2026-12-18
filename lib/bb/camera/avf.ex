@@ -85,6 +85,12 @@ defmodule BB.Camera.AVF do
   parameter while the robot runs reconfigures the camera - see
   `handle_options/2`.
 
+  A value the camera cannot use is refused when it starts, too - an odd width
+  kept by a parameter store, say, or set while the robot wasn't running. The
+  refusal is reported as one from `handle_options/2` is, the parameter is put
+  back to its declared default, and the camera starts on that instead. See
+  "Refusing a value" in `BB.Parameter`.
+
   ## Limitations
 
   - **macOS only.** It drives AVFoundation through ffmpeg. The ffmpeg-tagged
@@ -269,8 +275,6 @@ defmodule BB.Camera.AVF do
          stopping: nil,
          stream_info: stream_info
        }}
-    else
-      {:error, reason} -> {:stop, reason}
     end
   end
 

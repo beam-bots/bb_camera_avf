@@ -278,6 +278,30 @@ defmodule BB.Camera.AVFTest do
     end
   end
 
+  describe "starting on a parameter it cannot use" do
+    test "refuses it, and starts capturing on the declared default instead" do
+      stop_supervised!(StubBot)
+      attach_rejected_handler()
+
+      start_supervised!({StubBot, params: [camera: [width: 321]]})
+
+      assert_receive {:rejected,
+                      %{
+                        path: [:camera, :width],
+                        component: [:head, :eye],
+                        reason: %UnsupportedFormat{reason: :invalid_dimensions}
+                      }}
+
+      assert {:ok, 640} = BB.Parameter.get(StubBot, [:camera, :width])
+
+      {:ok, session} = Media.open(StubBot, :eye, format: @i420)
+      assert_receive {:stub_opened, stub, {_executable, args, _opts}}
+      assert "640x480" in args
+
+      assert_still_capturing_at(BB.Process.whereis(StubBot, :eye), stub, session, 640)
+    end
+  end
+
   describe "losing its hub" do
     test "stops the driver, which traps exits and would otherwise outlive it" do
       sensor = BB.Process.whereis(StubBot, :eye)
@@ -325,6 +349,22 @@ defmodule BB.Camera.AVFTest do
 
       Media.close(session)
     end
+  end
+
+  # The refusal is published while the robot is starting, before anything can
+  # subscribe to its pubsub, so the test hears about it through telemetry.
+  defp attach_rejected_handler do
+    test_pid = self()
+    handler_id = {__MODULE__, make_ref()}
+
+    :telemetry.attach(
+      handler_id,
+      [:bb, :parameter, :rejected],
+      fn _event, _measurements, metadata, _config -> send(test_pid, {:rejected, metadata}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
   end
 
   defp assert_parameter_put_back(width) do
