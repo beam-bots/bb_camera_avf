@@ -85,6 +85,12 @@ defmodule BB.Camera.AVF do
   parameter while the robot runs reconfigures the camera - see
   `handle_options/2`.
 
+  A value the camera cannot use is refused when it starts, too - an odd width
+  kept by a parameter store, say, or set while the robot wasn't running. The
+  refusal is reported as one from `handle_options/2` is, the parameter is put
+  back to its declared default, and the camera starts on that instead. See
+  "Refusing a value" in `BB.Parameter`.
+
   ## Limitations
 
   - **macOS only.** It drives AVFoundation through ffmpeg. The ffmpeg-tagged
@@ -269,8 +275,6 @@ defmodule BB.Camera.AVF do
          stopping: nil,
          stream_info: stream_info
        }}
-    else
-      {:error, reason} -> {:stop, reason}
     end
   end
 
@@ -322,12 +326,12 @@ defmodule BB.Camera.AVF do
   doesn't reach the command line - a framer bound, say - takes effect without
   disturbing the stream.
 
-  **New options this driver cannot use stop the camera.** `handle_options/2`
-  has no way to refuse a change and stay running, so a value that satisfies
-  the parameter's declared type but not this driver - a width of `-1` against
-  a `:pos_integer` - takes the sensor down, and down again on each restart,
-  because the parameter was stored before anyone was asked about it. Declare
-  parameters with bounds that match the options they feed.
+  **New options this driver cannot use are refused.** A value that satisfies
+  the parameter's declared type but not this driver - an odd width, which I420
+  cannot take, or a width of `-1` against a `:pos_integer` - leaves the camera
+  capturing at the settings it had, and the parameter is put back to the
+  value it is running on. Subscribe to `[:param_rejected | path]` to hear
+  about it; see "Refusing a value" in `BB.Parameter`.
   """
   @impl BB.Sensor
   def handle_options(opts, state) do
@@ -340,10 +344,6 @@ defmodule BB.Camera.AVF do
       else
         {:ok, restart_for(%{state | command: command})}
       end
-    end
-    |> case do
-      {:ok, state} -> {:ok, state}
-      {:error, reason} -> {:stop, reason}
     end
   end
 

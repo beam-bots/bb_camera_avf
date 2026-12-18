@@ -234,18 +234,71 @@ defmodule BB.Camera.AVFTest do
       assert {:error, _reason} = BB.Parameter.set(StubBot, [:camera, :width], "wide")
     end
 
-    test "a value only the driver refuses takes the camera down with it" do
-      # `-1` satisfies the parameter's `type: :integer` and is stored, then
-      # fails the driver's `:pos_integer`. `handle_options/2` has no way to
-      # refuse and stay running, so the sensor stops - and restarts into the
-      # same stored value. This asserts the trap rather than endorsing it;
-      # see the note on `handle_options/2` in `BB.Camera.AVF`.
+    test "a width I420 cannot take is refused, and capture carries on at the old one" do
+      BB.subscribe(StubBot, [:param_rejected, :camera, :width])
+      BB.subscribe(StubBot, [:param, :camera, :width])
       sensor = BB.Process.whereis(StubBot, :eye)
-      monitor = Process.monitor(sensor)
+
+      {:ok, session} = Media.open(StubBot, :eye, format: @i420)
+      assert_receive {:stub_opened, stub, _command}
+
+      :ok = BB.Parameter.set(StubBot, [:camera, :width], 321)
+
+      assert_receive {:bb, [:param_rejected, :camera, :width],
+                      %Message{payload: %BB.Parameter.Rejected{} = rejected}}
+
+      assert rejected.value == 321
+
+      assert %UnsupportedFormat{reason: :invalid_dimensions} = rejected.error.reason
+
+      assert_parameter_put_back(640)
+      assert_still_capturing_at(sensor, stub, session, 640)
+    end
+
+    test "a width the driver's options refuse is refused, and capture carries on at the old one" do
+      # `-1` satisfies the parameter's `type: :integer` and is stored, then
+      # fails the driver's `:pos_integer` before `handle_options/2` is reached.
+      BB.subscribe(StubBot, [:param_rejected, :camera, :width])
+      BB.subscribe(StubBot, [:param, :camera, :width])
+      sensor = BB.Process.whereis(StubBot, :eye)
+
+      {:ok, session} = Media.open(StubBot, :eye, format: @i420)
+      assert_receive {:stub_opened, stub, _command}
 
       :ok = BB.Parameter.set(StubBot, [:camera, :width], -1)
 
-      assert_receive {:DOWN, ^monitor, :process, ^sensor, _reason}, 5_000
+      assert_receive {:bb, [:param_rejected, :camera, :width],
+                      %Message{payload: %BB.Parameter.Rejected{} = rejected}}
+
+      assert rejected.value == -1
+      assert %Spark.Options.ValidationError{key: :width} = rejected.error.reason
+
+      assert_parameter_put_back(640)
+      assert_still_capturing_at(sensor, stub, session, 640)
+    end
+  end
+
+  describe "starting on a parameter it cannot use" do
+    test "refuses it, and starts capturing on the declared default instead" do
+      stop_supervised!(StubBot)
+      attach_rejected_handler()
+
+      start_supervised!({StubBot, params: [camera: [width: 321]]})
+
+      assert_receive {:rejected,
+                      %{
+                        path: [:camera, :width],
+                        component: [:head, :eye],
+                        reason: %UnsupportedFormat{reason: :invalid_dimensions}
+                      }}
+
+      assert {:ok, 640} = BB.Parameter.get(StubBot, [:camera, :width])
+
+      {:ok, session} = Media.open(StubBot, :eye, format: @i420)
+      assert_receive {:stub_opened, stub, {_executable, args, _opts}}
+      assert "640x480" in args
+
+      assert_still_capturing_at(BB.Process.whereis(StubBot, :eye), stub, session, 640)
     end
   end
 
@@ -261,7 +314,7 @@ defmodule BB.Camera.AVFTest do
     end
 
     test "waits for its capture to exit before going down" do
-      {:ok, _session} = Media.open(StubBot, :eye, format: @format)
+      {:ok, _session} = Media.open(StubBot, :eye, format: @i420)
       assert_receive {:stub_opened, stub, _command}
 
       sensor = BB.Process.whereis(StubBot, :eye)
@@ -296,6 +349,45 @@ defmodule BB.Camera.AVFTest do
 
       Media.close(session)
     end
+  end
+
+  # The refusal is published while the robot is starting, before anything can
+  # subscribe to its pubsub, so the test hears about it through telemetry.
+  defp attach_rejected_handler do
+    test_pid = self()
+    handler_id = {__MODULE__, make_ref()}
+
+    :telemetry.attach(
+      handler_id,
+      [:bb, :parameter, :rejected],
+      fn _event, _measurements, metadata, _config -> send(test_pid, {:rejected, metadata}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+  end
+
+  defp assert_parameter_put_back(width) do
+    assert_receive {:bb, [:param, :camera, :width],
+                    %Message{payload: %BB.Parameter.Changed{source: :rejected, new_value: ^width}}}
+
+    assert {:ok, ^width} = BB.Parameter.get(StubBot, [:camera, :width])
+  end
+
+  defp assert_still_capturing_at(sensor, stub, session, width) do
+    assert %{user_state: %{command: %{width: ^width}, capture: capture}} =
+             :sys.get_state(sensor)
+
+    assert is_pid(capture)
+    refute_received {:stub_stop_requested, ^stub}
+
+    image = raw_frame(width, 480)
+    :ok = StubBackend.feed(stub, image)
+
+    assert {:ok, %Message{payload: frame}} = Media.next(session, 5_000)
+    assert {frame.width, frame.height, frame.data} == {width, 480, image}
+
+    Media.close(session)
   end
 
   defp raw_frame(width, height) do
