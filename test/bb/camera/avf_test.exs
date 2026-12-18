@@ -314,7 +314,7 @@ defmodule BB.Camera.AVFTest do
     end
 
     test "waits for its capture to exit before going down" do
-      {:ok, _session} = Media.open(StubBot, :eye, format: @format)
+      {:ok, _session} = Media.open(StubBot, :eye, format: @i420)
       assert_receive {:stub_opened, stub, _command}
 
       sensor = BB.Process.whereis(StubBot, :eye)
