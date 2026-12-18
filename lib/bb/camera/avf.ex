@@ -322,12 +322,12 @@ defmodule BB.Camera.AVF do
   doesn't reach the command line - a framer bound, say - takes effect without
   disturbing the stream.
 
-  **New options this driver cannot use stop the camera.** `handle_options/2`
-  has no way to refuse a change and stay running, so a value that satisfies
-  the parameter's declared type but not this driver - a width of `-1` against
-  a `:pos_integer` - takes the sensor down, and down again on each restart,
-  because the parameter was stored before anyone was asked about it. Declare
-  parameters with bounds that match the options they feed.
+  **New options this driver cannot use are refused.** A value that satisfies
+  the parameter's declared type but not this driver - an odd width, which I420
+  cannot take, or a width of `-1` against a `:pos_integer` - leaves the camera
+  capturing at the settings it had, and the parameter is put back to the
+  value it is running on. Subscribe to `[:param_rejected | path]` to hear
+  about it; see "Refusing a value" in `BB.Parameter`.
   """
   @impl BB.Sensor
   def handle_options(opts, state) do
@@ -340,10 +340,6 @@ defmodule BB.Camera.AVF do
       else
         {:ok, restart_for(%{state | command: command})}
       end
-    end
-    |> case do
-      {:ok, state} -> {:ok, state}
-      {:error, reason} -> {:stop, reason}
     end
   end
 
